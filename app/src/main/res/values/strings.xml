@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">GameHub RTSS</string>
+    <string name="overlay_channel_name">GameHub RTSS Overlay</string>
+    <string name="overlay_channel_desc">Keeps the floating performance HUD active over games and apps</string>
+    <string name="overlay_notification_title">GameHub RTSS Overlay Active</string>
+    <string name="overlay_notification_text">Tap controls to lock, hide, or stop the floating HUD</string>
+</resources>

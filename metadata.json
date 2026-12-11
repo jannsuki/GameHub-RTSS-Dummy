@@ -1,0 +1,6 @@
+{
+  "name": "GameHub RTSS",
+  "description": "Customizable MSI Afterburner and RTSS-style floating performance overlay editor with dummy telemetry metrics, custom font import, and JSON/ZIP template presets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
