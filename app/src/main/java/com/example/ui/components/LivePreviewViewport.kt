@@ -70,6 +70,8 @@ fun LivePreviewViewport(
   showGameBackdrop: Boolean,
   onToggleBackdrop: () -> Unit,
   modifier: Modifier = Modifier,
+  liveDisplayValues: Map<String, String> = emptyMap(),
+  isLiveMode: Boolean = false,
   heightDp: Int = 260,
   interactiveMode: Boolean = false,
   selectedElementId: String? = null,
@@ -198,6 +200,7 @@ fun LivePreviewViewport(
         RtssOverlayContent(
           config = config,
           resolveFontFamily = resolveFontFamily,
+          liveDisplayValues = liveDisplayValues,
           interactiveEditMode = interactiveMode,
           selectedElementId = selectedElementId,
           onSelectElement = onSelectElement,
@@ -205,16 +208,17 @@ fun LivePreviewViewport(
         )
       }
 
-      // Subtle watermark pill indicating dummy manual telemetry
+      // Subtle watermark pill indicating dummy manual / live telemetry
       Surface(
         color = Color.Black.copy(alpha = 0.55f),
         shape = RoundedCornerShape(4.dp),
         modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
       ) {
         Text(
-          text = "DUMMY DATA • ${config.globalStyle.scale.let { String.format("%.1fx", it) }}",
+          text =
+            "${if (isLiveMode) "DUMMY LIVE • 500ms" else "DUMMY STATIC"} • ${config.globalStyle.scale.let { String.format("%.1fx", it) }}",
           style = MaterialTheme.typography.labelSmall,
-          color = TextSecondary,
+          color = if (isLiveMode) TelemetryCyan else TextSecondary,
           fontSize = 9.sp,
           modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
         )
@@ -230,6 +234,7 @@ fun FullScreenLivePreviewDialog(
   showGameBackdrop: Boolean,
   onToggleBackdrop: () -> Unit,
   onDismiss: () -> Unit,
+  liveDisplayValues: Map<String, String> = emptyMap(),
 ) {
   Dialog(
     onDismissRequest = onDismiss,
@@ -263,6 +268,7 @@ fun FullScreenLivePreviewDialog(
         RtssOverlayContent(
           config = config,
           resolveFontFamily = resolveFontFamily,
+          liveDisplayValues = liveDisplayValues,
         )
       }
 

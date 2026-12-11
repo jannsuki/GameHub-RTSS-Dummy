@@ -465,6 +465,7 @@ private fun FloatingOverlayRoot(
       RtssOverlayContent(
         config = state.config,
         resolveFontFamily = { fontId -> fontManager.getFontFamily(fontId) },
+        liveDisplayValues = state.liveDisplayValues,
       )
 
       // Corner resize handle when unlocked

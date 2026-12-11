@@ -19,7 +19,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -46,6 +49,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -61,9 +65,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.model.AppSettings
 import com.example.model.CustomFontInfo
+import com.example.model.MetricSimulationType
+import com.example.model.MetricValueFormatter
 import com.example.model.OverlayConfig
 import com.example.model.OverlayElement
 import com.example.model.StatCategory
@@ -74,10 +81,12 @@ import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.CarbonSurface
 import com.example.ui.theme.RtssOrange
 import com.example.ui.theme.TelemetryCyan
+import com.example.ui.theme.TelemetryGreen
 import com.example.ui.theme.TelemetryRed
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextSecondary
 import com.example.viewmodel.GameHubViewModel
+import java.util.Locale
 
 @Composable
 fun OverlayEditorScreen(
@@ -86,6 +95,8 @@ fun OverlayEditorScreen(
   fonts: List<CustomFontInfo>,
   selectedElementId: String?,
   settings: AppSettings,
+  liveDisplayValues: Map<String, String> = emptyMap(),
+  isLiveAnimationEnabled: Boolean = true,
   modifier: Modifier = Modifier,
 ) {
   var editorTab by remember { mutableIntStateOf(0) } // 0 = Dummy Stats, 1 = Style & Layout
@@ -113,6 +124,8 @@ fun OverlayEditorScreen(
         onToggleBackdrop = {
           viewModel.updateAppSettings { it.copy(showPreviewBackdrop = !it.showPreviewBackdrop) }
         },
+        liveDisplayValues = liveDisplayValues,
+        isLiveMode = isLiveAnimationEnabled,
         heightDp = 250,
         interactiveMode = true,
         selectedElementId = selectedElement?.id,
@@ -233,15 +246,32 @@ fun OverlayEditorScreen(
         }
       }
 
-      // Editable Dummy Telemetry Rows
+      // Editable Dummy Telemetry Rows (with Base, ±Variation, and per-metric Live toggle)
       items(sortedElements, key = { it.id }) { element ->
         DummyStatEditorRow(
           element = element,
+          liveValue = liveDisplayValues[element.id],
+          globalLiveEnabled = isLiveAnimationEnabled,
           isSelected = element.id == selectedElement?.id,
           canMoveUp = element.order > 0,
           canMoveDown = element.order < sortedElements.lastIndex,
           onSelect = { viewModel.selectElement(element.id) },
           onEdit = { editingElement = element },
+          onToggleLive = { enabled ->
+            viewModel.updateElement(element.id) { el ->
+              if (el.simulationType == MetricSimulationType.NONE && enabled) {
+                val parsed = MetricValueFormatter.parseFirstNumber(el.value) ?: 50f
+                el.copy(
+                  simulationType = MetricSimulationType.CUSTOM_NUMERIC,
+                  baseValue = el.baseValue ?: parsed,
+                  variation = if (el.variation > 0f) el.variation else 5f,
+                  isLiveEnabled = true,
+                )
+              } else {
+                el.copy(isLiveEnabled = enabled)
+              }
+            }
+          },
           onStyleShortcut = {
             viewModel.selectElement(element.id)
             editorTab = 1
@@ -270,11 +300,25 @@ fun OverlayEditorScreen(
     StatEditDialog(
       title = "Add Dummy Statistic",
       initialLabel = "",
-      initialValue = "",
+      initialValue = "60",
       initialCategory = StatCategory.CUSTOM,
+      initialSimType = MetricSimulationType.CUSTOM_NUMERIC,
+      initialBase = 60f,
+      initialVariation = 5f,
+      initialUnitSuffix = "",
+      initialLiveEnabled = true,
       onDismiss = { showAddDialog = false },
-      onConfirm = { label, value, cat ->
-        viewModel.addElement(label, value, cat)
+      onConfirm = { label, value, cat, simType, base, variation, suffix, live ->
+        viewModel.addElement(
+          label = label,
+          value = value,
+          category = cat,
+          simulationType = simType,
+          baseValue = base,
+          variation = variation,
+          unitSuffix = suffix,
+          isLiveEnabled = live,
+        )
         showAddDialog = false
       },
     )
@@ -286,10 +330,30 @@ fun OverlayEditorScreen(
       initialLabel = target.label,
       initialValue = target.value,
       initialCategory = target.category,
+      initialSimType = target.simulationType,
+      initialBase = target.baseValue ?: MetricValueFormatter.parseFirstNumber(target.value),
+      initialVariation = target.variation,
+      initialUnitSuffix = target.unitSuffix,
+      initialLiveEnabled = target.isLiveEnabled,
       onDismiss = { editingElement = null },
-      onConfirm = { label, value, cat ->
+      onConfirm = { label, value, cat, simType, base, variation, suffix, live ->
+        val formattedStatic =
+          if (simType != MetricSimulationType.NONE && base != null) {
+            MetricValueFormatter.format(simType, base.toDouble(), suffix)
+          } else {
+            value.trim()
+          }
         viewModel.updateElement(target.id) {
-          it.copy(label = label.trim(), value = value.trim(), category = cat)
+          it.copy(
+            label = label.trim(),
+            value = formattedStatic,
+            category = cat,
+            simulationType = simType,
+            baseValue = base,
+            variation = variation.coerceAtLeast(0f),
+            unitSuffix = suffix,
+            isLiveEnabled = live && simType != MetricSimulationType.NONE,
+          )
         }
         editingElement = null
       },
@@ -305,6 +369,7 @@ fun OverlayEditorScreen(
         viewModel.updateAppSettings { it.copy(showPreviewBackdrop = !it.showPreviewBackdrop) }
       },
       onDismiss = { showFullscreenPreview = false },
+      liveDisplayValues = liveDisplayValues,
     )
   }
 }
@@ -312,17 +377,23 @@ fun OverlayEditorScreen(
 @Composable
 private fun DummyStatEditorRow(
   element: OverlayElement,
+  liveValue: String?,
+  globalLiveEnabled: Boolean,
   isSelected: Boolean,
   canMoveUp: Boolean,
   canMoveDown: Boolean,
   onSelect: () -> Unit,
   onEdit: () -> Unit,
+  onToggleLive: (Boolean) -> Unit,
   onStyleShortcut: () -> Unit,
   onToggleVisible: () -> Unit,
   onMoveUp: () -> Unit,
   onMoveDown: () -> Unit,
   onDelete: () -> Unit,
 ) {
+  val isActivelyLive = globalLiveEnabled && element.isLiveEnabled && element.supportsLiveMode()
+  val shownValue = liveValue ?: element.value
+
   Card(
     colors = CardDefaults.cardColors(containerColor = CarbonSurface),
     shape = RoundedCornerShape(12.dp),
@@ -353,20 +424,59 @@ private fun DummyStatEditorRow(
             modifier = Modifier.size(18.dp),
           )
           Column {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Text(
+                text = element.label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (element.visible) RtssOrange else TextMuted,
+              )
+              if (isActivelyLive) {
+                Surface(
+                  color = TelemetryGreen.copy(alpha = 0.16f),
+                  shape = RoundedCornerShape(4.dp),
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                  ) {
+                    Box(
+                      modifier = Modifier.size(5.dp).clip(CircleShape).background(TelemetryGreen)
+                    )
+                    Text(
+                      text = "LIVE",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = TelemetryGreen,
+                    )
+                  }
+                }
+              }
+            }
             Text(
-              text = element.label,
-              style = MaterialTheme.typography.labelLarge,
-              color = if (element.visible) RtssOrange else TextMuted,
-            )
-            Text(
-              text = element.value,
+              text = shownValue,
               style = MaterialTheme.typography.titleMedium,
               color = if (element.visible) Color.White else TextMuted,
             )
+            if (element.supportsLiveMode()) {
+              val metaText =
+                if (element.simulationType.isDerivedFromFps && element.isLiveEnabled) {
+                  "${element.simulationType.displayName} • Base ${formatNum(element.baseValue)} ±${formatNum(element.variation)}"
+                } else {
+                  "Base: ${formatNum(element.baseValue)}${element.unitSuffix}  •  ±${formatNum(element.variation)}"
+                }
+              Text(
+                text = metaText,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+              )
+            }
           }
         }
 
-        // Quick Value/Label edit chip
+        // Quick Value/Base/Variation edit chip
         Box(
           modifier =
             Modifier.clip(RoundedCornerShape(8.dp))
@@ -378,7 +488,7 @@ private fun DummyStatEditorRow(
           Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
               imageVector = Icons.Default.Edit,
-              contentDescription = "Edit label and value",
+              contentDescription = "Edit base, variation, and label",
               tint = TelemetryCyan,
               modifier = Modifier.size(14.dp),
             )
@@ -388,17 +498,41 @@ private fun DummyStatEditorRow(
         }
       }
 
-      // Action bar: Visibility, Reorder, Style, Delete
+      // Action bar: Per-Metric Live Toggle, Visibility, Reorder, Style, Delete
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(
-          text = element.category.displayName,
-          style = MaterialTheme.typography.labelSmall,
-          color = TextMuted,
-        )
+        if (element.supportsLiveMode()) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Text(
+              text = "Live",
+              style = MaterialTheme.typography.labelSmall,
+              color = if (element.isLiveEnabled) TelemetryGreen else TextMuted,
+            )
+            Switch(
+              checked = element.isLiveEnabled,
+              onCheckedChange = onToggleLive,
+              modifier = Modifier.testTag("toggle_live_${element.id}"),
+              colors =
+                SwitchDefaults.colors(
+                  checkedThumbColor = Color.Black,
+                  checkedTrackColor = TelemetryGreen,
+                  uncheckedTrackColor = CarbonElevated,
+                ),
+            )
+          }
+        } else {
+          Text(
+            text = "${element.category.displayName} • Static",
+            style = MaterialTheme.typography.labelSmall,
+            color = TextMuted,
+          )
+        }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
           IconButton(onClick = onToggleVisible, modifier = Modifier.size(40.dp)) {
@@ -456,52 +590,174 @@ private fun DummyStatEditorRow(
   }
 }
 
+private fun formatNum(value: Float?): String {
+  if (value == null) return "0"
+  return if (kotlin.math.abs(value - value.toInt()) < 0.01f) {
+    value.toInt().toString()
+  } else {
+    String.format(Locale.US, "%.1f", value)
+  }
+}
+
 @Composable
 private fun StatEditDialog(
   title: String,
   initialLabel: String,
   initialValue: String,
   initialCategory: StatCategory,
+  initialSimType: MetricSimulationType,
+  initialBase: Float?,
+  initialVariation: Float,
+  initialUnitSuffix: String,
+  initialLiveEnabled: Boolean,
   onDismiss: () -> Unit,
-  onConfirm: (label: String, value: String, category: StatCategory) -> Unit,
+  onConfirm:
+    (
+      label: String,
+      value: String,
+      category: StatCategory,
+      simType: MetricSimulationType,
+      base: Float?,
+      variation: Float,
+      unitSuffix: String,
+      isLive: Boolean,
+    ) -> Unit,
 ) {
   var label by remember { mutableStateOf(initialLabel) }
   var value by remember { mutableStateOf(initialValue) }
   var category by remember { mutableStateOf(initialCategory) }
+  var simType by remember { mutableStateOf(initialSimType) }
+  var baseText by remember { mutableStateOf(initialBase?.let { formatNum(it) } ?: "") }
+  var variationText by remember { mutableStateOf(formatNum(initialVariation)) }
+  var unitSuffix by remember { mutableStateOf(initialUnitSuffix) }
+  var isLive by remember { mutableStateOf(initialLiveEnabled) }
 
   AlertDialog(
     onDismissRequest = onDismiss,
     containerColor = CarbonSurface,
     title = { Text(title, color = Color.White) },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
         OutlinedTextField(
           value = label,
           onValueChange = { label = it },
-          label = { Text("Label (e.g. CPU, GPU Temp, FPS)") },
+          label = { Text("Label (e.g. CPU Load, GPU Temp, FPS)") },
           singleLine = true,
           modifier = Modifier.fillMaxWidth().testTag("dialog_stat_label"),
         )
-        OutlinedTextField(
-          value = value,
-          onValueChange = { value = it },
-          label = { Text("Displayed Dummy Value (e.g. 64°C, 120)") },
-          singleLine = true,
-          modifier = Modifier.fillMaxWidth().testTag("dialog_stat_value"),
-        )
 
-        if (category == StatCategory.API || label.equals("API", ignoreCase = true)) {
-          Text("Quick API Presets", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        Text("Live Simulation Type", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          MetricSimulationType.entries.forEach { type ->
+            FilterChip(
+              selected = simType == type,
+              onClick = {
+                simType = type
+                if (type != MetricSimulationType.NONE) {
+                  if (unitSuffix.isEmpty()) unitSuffix = MetricValueFormatter.defaultUnitFor(type)
+                  if (baseText.isBlank()) {
+                    baseText = MetricValueFormatter.parseFirstNumber(value)?.let { formatNum(it) } ?: "60"
+                  }
+                } else {
+                  isLive = false
+                }
+              },
+              label = { Text(type.displayName) },
+              colors =
+                FilterChipDefaults.filterChipColors(
+                  selectedContainerColor = TelemetryCyan.copy(alpha = 0.2f),
+                  selectedLabelColor = TelemetryCyan,
+                ),
+            )
+          }
+        }
+
+        if (simType != MetricSimulationType.NONE) {
           Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
           ) {
-            listOf("Vulkan", "OpenGL", "DirectX 11", "DirectX 12").forEach { api ->
-              FilterChip(
-                selected = value == api,
-                onClick = { value = api },
-                label = { Text(api) },
+            Column(modifier = Modifier.weight(1f)) {
+              Text("Live Mode for Metric", style = MaterialTheme.typography.bodyMedium, color = Color.White)
+              Text(
+                text =
+                  if (simType.isDerivedFromFps) "Calculated dynamically from live FPS"
+                  else "Smooth random walk around Base ± Variation",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
               )
+            }
+            Switch(
+              checked = isLive,
+              onCheckedChange = { isLive = it },
+              modifier = Modifier.testTag("dialog_stat_live_switch"),
+              colors =
+                SwitchDefaults.colors(
+                  checkedThumbColor = Color.Black,
+                  checkedTrackColor = TelemetryGreen,
+                  uncheckedTrackColor = CarbonElevated,
+                ),
+            )
+          }
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            OutlinedTextField(
+              value = baseText,
+              onValueChange = { baseText = it },
+              label = { Text("Base Value") },
+              singleLine = true,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+              modifier = Modifier.weight(1f).testTag("dialog_stat_base"),
+            )
+            OutlinedTextField(
+              value = variationText,
+              onValueChange = { variationText = it },
+              label = { Text("Variation (±)") },
+              singleLine = true,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+              modifier = Modifier.weight(1f).testTag("dialog_stat_variation"),
+            )
+          }
+
+          OutlinedTextField(
+            value = unitSuffix,
+            onValueChange = { unitSuffix = it },
+            label = { Text("Unit Suffix (e.g. %, °C,  MHz,  MB,  ms)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("dialog_stat_unit"),
+          )
+        } else {
+          OutlinedTextField(
+            value = value,
+            onValueChange = { value = it },
+            label = { Text("Displayed Static Text") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("dialog_stat_value"),
+          )
+
+          if (category == StatCategory.API || label.equals("API", ignoreCase = true)) {
+            Text("Quick API Presets", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            Row(
+              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              listOf("Vulkan", "OpenGL", "DirectX 11", "DirectX 12").forEach { api ->
+                FilterChip(
+                  selected = value == api,
+                  onClick = { value = api },
+                  label = { Text(api) },
+                )
+              }
             }
           }
         }
@@ -528,7 +784,11 @@ private fun StatEditDialog(
     },
     confirmButton = {
       Button(
-        onClick = { onConfirm(label, value, category) },
+        onClick = {
+          val parsedBase = baseText.trim().toFloatOrNull()
+          val parsedVar = variationText.trim().toFloatOrNull()?.coerceAtLeast(0f) ?: 0f
+          onConfirm(label, value, category, simType, parsedBase, parsedVar, unitSuffix, isLive)
+        },
         colors = ButtonDefaults.buttonColors(containerColor = RtssOrange),
         modifier = Modifier.testTag("dialog_stat_confirm"),
       ) {

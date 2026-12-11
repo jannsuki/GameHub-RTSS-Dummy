@@ -146,9 +146,14 @@ fun HomeScreen(
                 color = Color.White,
               )
               Text(
-                text = "Manual Dummy Telemetry • v1.0",
+                text =
+                  if (settings.liveAnimationEnabled) {
+                    "Dummy Live Mode (${settings.liveIntensity.label}) • v1.0"
+                  } else {
+                    "Dummy Static Mode • v1.0"
+                  },
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
+                color = if (settings.liveAnimationEnabled) TelemetryCyan else TextSecondary,
               )
             }
 
@@ -346,6 +351,8 @@ fun HomeScreen(
         onToggleBackdrop = {
           viewModel.updateAppSettings { it.copy(showPreviewBackdrop = !it.showPreviewBackdrop) }
         },
+        liveDisplayValues = runtimeState.liveDisplayValues,
+        isLiveMode = runtimeState.liveAnimationEnabled,
         heightDp = 240,
         onOpenFullscreen = { showFullscreenPreview = true },
       )
@@ -568,7 +575,7 @@ fun HomeScreen(
                   color = RtssOrange,
                 )
                 Text(
-                  text = stat.value,
+                  text = runtimeState.liveDisplayValues[stat.id] ?: stat.value,
                   style = MaterialTheme.typography.labelMedium,
                   color = Color.White,
                 )
@@ -589,6 +596,7 @@ fun HomeScreen(
         viewModel.updateAppSettings { it.copy(showPreviewBackdrop = !it.showPreviewBackdrop) }
       },
       onDismiss = { showFullscreenPreview = false },
+      liveDisplayValues = runtimeState.liveDisplayValues,
     )
   }
 }

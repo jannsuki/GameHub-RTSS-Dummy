@@ -52,6 +52,7 @@ fun RtssOverlayContent(
   config: OverlayConfig,
   resolveFontFamily: (String?) -> FontFamily,
   modifier: Modifier = Modifier,
+  liveDisplayValues: Map<String, String> = emptyMap(),
   interactiveEditMode: Boolean = false,
   selectedElementId: String? = null,
   onSelectElement: ((String) -> Unit)? = null,
@@ -162,6 +163,7 @@ fun RtssOverlayContent(
           ) {
             RtssElementRow(
               element = element,
+              displayedValue = liveDisplayValues[element.id] ?: element.value,
               config = config,
               scale = scale,
               isSelected = isSelected,
@@ -187,6 +189,7 @@ fun RtssOverlayContent(
           Box(modifier = Modifier.fillMaxWidth().then(clickMod)) {
             RtssElementRow(
               element = element,
+              displayedValue = liveDisplayValues[element.id] ?: element.value,
               config = config,
               scale = scale,
               isSelected = isSelected,
@@ -203,6 +206,7 @@ fun RtssOverlayContent(
 @Composable
 private fun RtssElementRow(
   element: OverlayElement,
+  displayedValue: String,
   config: OverlayConfig,
   scale: Float,
   isSelected: Boolean,
@@ -326,7 +330,7 @@ private fun RtssElementRow(
         )
         Spacer(modifier = Modifier.width((8f * scale).dp))
         Text(
-          text = element.value,
+          text = displayedValue,
           style = baseTextStyle,
           color = valueColor,
           textAlign = TextAlign.End,
@@ -342,7 +346,7 @@ private fun RtssElementRow(
           maxLines = 1,
         )
         Text(
-          text = element.value,
+          text = displayedValue,
           style = baseTextStyle,
           color = valueColor,
           maxLines = 1,
@@ -357,7 +361,7 @@ private fun RtssElementRow(
           maxLines = 1,
         )
         Text(
-          text = element.value,
+          text = displayedValue,
           style = baseTextStyle,
           color = valueColor,
           textAlign = TextAlign.End,

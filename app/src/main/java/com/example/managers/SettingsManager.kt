@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AppSettings
+import com.example.model.DefaultOverlayData
 import com.example.model.OverlayConfig
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -31,6 +32,7 @@ class SettingsManager(private val context: Context) {
   companion object {
     private val KEY_APP_SETTINGS = stringPreferencesKey("app_settings_json")
     private val KEY_ACTIVE_PRESET_ID = stringPreferencesKey("active_preset_id")
+    private val KEY_ACTIVE_OVERLAY_CONFIG = stringPreferencesKey("active_overlay_config_json")
   }
 
   val appSettingsFlow: Flow<AppSettings> =
@@ -62,14 +64,30 @@ class SettingsManager(private val context: Context) {
 
   suspend fun loadActiveConfig(): OverlayConfig? =
     withContext(Dispatchers.IO) {
-      if (!activeConfigFile.exists()) return@withContext null
-      runCatching { configAdapter.fromJson(activeConfigFile.readText()) }.getOrNull()
+      // Primary: DataStore Preferences (persists all base, variation, and live toggles reliably)
+      val dsJson = context.settingsDataStore.data.first()[KEY_ACTIVE_OVERLAY_CONFIG]
+      val fromDataStore =
+        if (!dsJson.isNullOrBlank()) {
+          runCatching { configAdapter.fromJson(dsJson) }.getOrNull()
+        } else null
+
+      val raw =
+        fromDataStore
+          ?: if (activeConfigFile.exists()) {
+            runCatching { configAdapter.fromJson(activeConfigFile.readText()) }.getOrNull()
+          } else {
+            null
+          }
+
+      raw?.let { DefaultOverlayData.migrateConfigToLiveSchema(it) }
     }
 
   suspend fun saveActiveConfig(config: OverlayConfig) =
     withContext(Dispatchers.IO) {
+      val json = configAdapter.toJson(config)
+      context.settingsDataStore.edit { prefs -> prefs[KEY_ACTIVE_OVERLAY_CONFIG] = json }
       val tmpFile = File(context.filesDir, "active_overlay_config.json.tmp")
-      tmpFile.writeText(configAdapter.toJson(config))
+      tmpFile.writeText(json)
       tmpFile.renameTo(activeConfigFile)
     }
 }

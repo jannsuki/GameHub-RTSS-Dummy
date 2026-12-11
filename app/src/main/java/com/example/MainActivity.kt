@@ -306,6 +306,8 @@ fun GameHubRtssApp(viewModel: GameHubViewModel = viewModel()) {
                 fonts = fonts,
                 selectedElementId = selectedElementId,
                 settings = settings,
+                liveDisplayValues = runtimeState.liveDisplayValues,
+                isLiveAnimationEnabled = runtimeState.liveAnimationEnabled,
               )
             }
             composable(NavTab.Templates.route) {

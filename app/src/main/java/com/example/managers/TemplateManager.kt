@@ -58,7 +58,9 @@ class TemplateManager(private val context: Context, private val fontManager: Fon
   private fun readPresetsSync(): List<OverlayPreset> {
     if (!presetsFile.exists()) return emptyList()
     return runCatching {
-        collectionAdapter.fromJson(presetsFile.readText())?.presets ?: emptyList()
+        collectionAdapter.fromJson(presetsFile.readText())?.presets?.map { preset ->
+          preset.copy(config = DefaultOverlayData.migrateConfigToLiveSchema(preset.config))
+        } ?: emptyList()
       }
       .getOrDefault(emptyList())
   }

@@ -15,6 +15,8 @@ import com.example.model.AppSettings
 import com.example.model.CustomFontInfo
 import com.example.model.DefaultOverlayData
 import com.example.model.GlobalOverlayStyle
+import com.example.model.MetricSimulationType
+import com.example.model.MetricValueFormatter
 import com.example.model.OverlayConfig
 import com.example.model.OverlayElement
 import com.example.model.OverlayPreset
@@ -77,6 +79,10 @@ class GameHubViewModel(application: Application) : AndroidViewModel(application)
       _config.value = initialConfig
       _selectedElementId.value = initialConfig.elements.firstOrNull()?.id
       OverlayRuntimeBus.publishConfig(initialConfig)
+      OverlayRuntimeBus.publishLiveSettings(
+        enabled = loadedSettings.liveAnimationEnabled,
+        intensity = loadedSettings.liveIntensity,
+      )
 
       OverlayRuntimeBus.registerWindowChangeListener { x, y, widthDp ->
         val updated =
@@ -245,9 +251,23 @@ class GameHubViewModel(application: Application) : AndroidViewModel(application)
     }
   }
 
-  fun addElement(label: String, value: String, category: StatCategory) {
+  fun addElement(
+    label: String,
+    value: String,
+    category: StatCategory,
+    simulationType: MetricSimulationType = MetricSimulationType.NONE,
+    baseValue: Float? = null,
+    variation: Float = 0f,
+    unitSuffix: String = "",
+    isLiveEnabled: Boolean = false,
+  ) {
     val cleanLabel = label.trim().ifEmpty { "STAT" }
-    val cleanValue = value.trim().ifEmpty { "0" }
+    val formattedValue =
+      if (simulationType != MetricSimulationType.NONE && baseValue != null) {
+        MetricValueFormatter.format(simulationType, baseValue.toDouble(), unitSuffix)
+      } else {
+        value.trim().ifEmpty { "0" }
+      }
     updateConfig { cfg ->
       val nextOrder = (cfg.elements.maxOfOrNull { it.order } ?: -1) + 1
       val nextY = (cfg.elements.maxOfOrNull { it.yDp } ?: 0f) + 24f
@@ -255,10 +275,15 @@ class GameHubViewModel(application: Application) : AndroidViewModel(application)
         OverlayElement(
           id = "stat_${UUID.randomUUID().toString().take(8)}",
           label = cleanLabel,
-          value = cleanValue,
+          value = formattedValue,
           category = category,
           visible = true,
           order = nextOrder,
+          baseValue = baseValue,
+          variation = variation.coerceAtLeast(0f),
+          unitSuffix = unitSuffix,
+          isLiveEnabled = isLiveEnabled && simulationType != MetricSimulationType.NONE,
+          simulationType = simulationType,
           xDp = 8f,
           yDp = nextY.coerceAtMost(360f),
         )
@@ -458,6 +483,10 @@ class GameHubViewModel(application: Application) : AndroidViewModel(application)
       val updated = transform(_settings.value)
       _settings.value = updated
       settingsManager.saveAppSettings(updated)
+      OverlayRuntimeBus.publishLiveSettings(
+        enabled = updated.liveAnimationEnabled,
+        intensity = updated.liveIntensity,
+      )
       if (updated.defaultTouchThrough != _config.value.windowState.touchThroughWhenLocked) {
         updateWindowState { it.copy(touchThroughWhenLocked = updated.defaultTouchThrough) }
       }

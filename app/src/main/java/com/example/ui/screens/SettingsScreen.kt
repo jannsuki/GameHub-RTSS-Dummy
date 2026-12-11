@@ -9,6 +9,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -51,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.example.model.AppSettings
+import com.example.model.LiveIntensity
 import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonElevated
 import com.example.ui.theme.CarbonSurface
@@ -60,6 +63,7 @@ import com.example.ui.theme.TelemetryGreen
 import com.example.ui.theme.TelemetryRed
 import com.example.ui.theme.TextSecondary
 import com.example.viewmodel.GameHubViewModel
+import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
@@ -100,6 +104,106 @@ fun SettingsScreen(
     contentPadding = PaddingValues(16.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
+    // Dummy Live Mode Animation & Intensity Card
+    item {
+      Card(
+        colors = CardDefaults.cardColors(containerColor = CarbonSurface),
+        shape = RoundedCornerShape(16.dp),
+        modifier =
+          Modifier.fillMaxWidth()
+            .border(1.dp, RtssOrange.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
+      ) {
+        Column(
+          modifier = Modifier.padding(16.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Speed, contentDescription = null, tint = RtssOrange)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+              text = "DUMMY LIVE MODE",
+              style = MaterialTheme.typography.titleMedium,
+              color = Color.White,
+            )
+          }
+
+          SettingToggleRow(
+            title = "Live Animation",
+            subtitle = "Animate dummy metrics realistically every 500ms without restarting overlay.",
+            checked = settings.liveAnimationEnabled,
+            onCheckedChange = { enabled ->
+              viewModel.updateAppSettings { it.copy(liveAnimationEnabled = enabled) }
+            },
+            switchTestTag = "settings_live_animation_toggle",
+          )
+
+          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text("Intensity", style = MaterialTheme.typography.bodyLarge, color = Color.White)
+              Text(
+                text = "${settings.liveIntensity.label} (×${settings.liveIntensity.multiplier})",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (settings.liveAnimationEnabled) TelemetryCyan else TextSecondary,
+              )
+            }
+            Text(
+              text = "Multiplies each metric's ±variation (Calm ×0.5 / Normal ×1.0 / Aggressive ×2.0).",
+              style = MaterialTheme.typography.bodySmall,
+              color = TextSecondary,
+            )
+
+            Slider(
+              value = settings.liveIntensity.stepIndex.toFloat(),
+              onValueChange = { raw ->
+                val picked = LiveIntensity.fromStepIndex(raw.roundToInt())
+                if (picked != settings.liveIntensity) {
+                  viewModel.updateAppSettings { it.copy(liveIntensity = picked) }
+                }
+              },
+              valueRange = 0f..2f,
+              steps = 1,
+              enabled = settings.liveAnimationEnabled,
+              modifier = Modifier.testTag("settings_live_intensity_slider"),
+              colors =
+                SliderDefaults.colors(
+                  thumbColor = RtssOrange,
+                  activeTrackColor = RtssOrange,
+                ),
+            )
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              LiveIntensity.entries.forEach { level ->
+                val selected = settings.liveIntensity == level
+                Text(
+                  text = "${level.label} (×${level.multiplier})",
+                  style = MaterialTheme.typography.labelSmall,
+                  color =
+                    when {
+                      !settings.liveAnimationEnabled -> TextSecondary.copy(alpha = 0.5f)
+                      selected -> RtssOrange
+                      else -> TextSecondary
+                    },
+                  modifier =
+                    Modifier.clickable(enabled = settings.liveAnimationEnabled) {
+                        viewModel.updateAppSettings { it.copy(liveIntensity = level) }
+                      }
+                      .padding(horizontal = 4.dp, vertical = 4.dp)
+                      .testTag("intensity_${level.name.lowercase()}"),
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+
     // Permissions Card
     item {
       Card(
@@ -289,13 +393,13 @@ fun SettingsScreen(
           }
           Text(
             text =
-              "This release is a dedicated customizable RTSS overlay designer using manually editable dummy telemetry metrics. No root access, ADB, or kernel hardware polling is used.",
+              "Dummy Live Mode animates user-configured base and variation values locally via smoothed random walk and correlated metrics. No root access, ADB, or kernel hardware polling is used.",
             style = MaterialTheme.typography.bodySmall,
             color = TextSecondary,
           )
           Spacer(modifier = Modifier.height(2.dp))
           Text(
-            text = "All configurations, imported fonts, and templates are stored locally on your device.",
+            text = "All base values, variations, fonts, and templates are persisted locally via DataStore.",
             style = MaterialTheme.typography.labelSmall,
             color = TelemetryCyan,
           )
@@ -311,6 +415,7 @@ private fun SettingToggleRow(
   subtitle: String,
   checked: Boolean,
   onCheckedChange: (Boolean) -> Unit,
+  switchTestTag: String? = null,
 ) {
   Row(
     modifier = Modifier.fillMaxWidth(),
@@ -324,6 +429,7 @@ private fun SettingToggleRow(
     Switch(
       checked = checked,
       onCheckedChange = onCheckedChange,
+      modifier = if (switchTestTag != null) Modifier.testTag(switchTestTag) else Modifier,
       colors =
         SwitchDefaults.colors(
           checkedThumbColor = Color.Black,
