@@ -1,21 +1,18 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# ProGuard / R8 rules for GameHub RTSS
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Keep line numbers for crash diagnostics
+-keepattributes SourceFile,LineNumberTable
+-keepattributes Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Keep Moshi generated JSON adapters and serialized data models
+-keep class com.example.model.** { *; }
+-keep class com.example.managers.CustomFontRegistry { *; }
+-keep class com.example.managers.PresetCollection { *; }
+-keep class * extends com.squareup.moshi.JsonAdapter { *; }
+-keep @com.squareup.moshi.JsonClass class * { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep Kotlin reflection metadata used by Moshi fallback if needed
+-keep class kotlin.Metadata { *; }
+
+# Keep Foreground Overlay Service component
+-keep class com.example.overlay.OverlayService { *; }
